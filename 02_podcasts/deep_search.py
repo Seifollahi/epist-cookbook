@@ -1,62 +1,54 @@
 import os
-import time
 import epist
+import time
 from dotenv import load_dotenv
 
-# Load environment variables
 load_dotenv()
 
-def main():
-    # 1. Client Init
-    api_key = os.getenv("EPIST_API_KEY")
-    if not api_key:
-        print("Error: EPIST_API_KEY not found. Please set it in your .env file.")
-        return
+# Goal: Show off the "killer feature"—Citations and Time.
 
-    client = epist.Client(api_key=api_key)
+client = epist.Client(api_key=os.getenv("EPIST_API_KEY"))
 
-    # PLACEHOLDER: Ensure you have a 'podcast.mp3' in the 'data' directory.
-    file_path = os.path.join(os.path.dirname(__file__), "..", "data", "podcast.mp3")
-    
-    if not os.path.exists(file_path):
-        print(f"File not found: {file_path}")
-        print("Please place a 'podcast.mp3' file in the 'data/' directory.")
-        return
+# Imagine this is a 60-minute Lex Fridman episode.
+# Please place 'podcast.mp3' in the data directory.
+file_path = os.path.join(os.path.dirname(__file__), "..", "data", "podcast.mp3")
 
-    # 2. Upload
-    print(f"Uploading podcast: {file_path}...")
-    file = client.upload(file_path)
-    print(f"File uploaded. ID: {file.id}")
+if not os.path.exists(file_path):
+    print("❌ Please place a 'podcast.mp3' in the 'data/' folder to run this recipe.")
+    print("   (Any long-form audio will work)")
+    exit(1)
 
-    # 3. Index
-    print("Indexing podcast content...")
-    index = client.index.create([file.id])
+print(f"🚀 Uploading {file_path}...")
+file = client.upload(file_path)
 
-    # 4. Polling
-    print("Waiting for processing to complete...")
-    while True:
-        index = client.index.get(index.id)
-        if index.status == "ready":
-            print("Index is ready!")
-            break
-        time.sleep(2)
+print("🧠 Indexing (creating temporal graph)...")
+index = client.index.create([file.id])
 
-    # 5. Query
-    query_text = "What book recommendations were mentioned?"
-    print(f"\nQuerying: '{query_text}'")
-    response = index.query(query_text)
+while index.status != "ready":
+    print("   ...analyzing prosody and content")
+    time.sleep(2)
+    index = client.index.get(index.id)
 
-    # 6. Output Results
-    print("\n--- Answer ---")
-    print(response.text)
+# The "Needle in a Haystack" query
+# Standard RAG often fails here because it retrieves the wrong chunk.
+# Epist uses the temporal graph to find the exact context.
+query = "What book did the guest recommend?"
+print(f"\n❓ Asking: '{query}'")
 
-    print("\n--- Relevant Moments ---")
-    # Iterate citations and generate links
-    for citation in response.citations:
-        # We use the start time for the deep link
-        start_seconds = int(citation.get('start', 0))
-        link = f"https://podcast-player.com/episode?t={start_seconds}"
-        print(f"Listen at {start_seconds}s: {link}")
+response = index.query(query)
 
-if __name__ == "__main__":
-    main()
+print("------------------------------------------------")
+if response.citations:
+    # We use integer division // 60 for minutes
+    minute = int(response.citations[0]['start'] // 60)
+    print(f"🎙️ Found in episode at approx {minute} minutes")
+else:
+    print("🎙️ Answer found (no exact citation)")
+
+print(f"📝 Answer: {response.text}")
+print("------------------------------------------------")
+
+# Generate a clickable link (Simulated)
+if response.citations:
+    start_sec = int(response.citations[0]['start'])
+    print(f"🔗 Listen here: https://podcast-player.com/episode?t={start_sec}")
